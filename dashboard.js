@@ -194,7 +194,8 @@ async function matrisiGuncelle() {
             return;
         }
 
-        const randevular = await databases.listDocuments('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', [Query.equal('tarih', secilenTarih), Query.equal('aktif', true)]);
+        const randevuListesi = await tumRandevulariCek([Query.equal('tarih', secilenTarih), Query.equal('aktif', true)]);
+        const randevular = { documents: randevuListesi };
         
         function getDoluluk(cihazId, saatAraligi) {
             return randevular.documents.filter(r => r.cihazId === cihazId && r.saatAraligi === saatAraligi && r.kullaniciId !== 'ADMIN_KAPALI').length;
@@ -1451,7 +1452,17 @@ async function cihazSil(cihazId) {
 }
 // Seçilen laboratuvara ait cihazları Blok Kapatma menüsüne getirir
 // 1. Admin Blok Kapatma Matrisini Çizme
+let adminSeciliKapat = []; // { cihazId, saat }
+let adminSeciliAc = [];    // randevuId
+let adminGuncelBosSlotlar = []; // Tüm günü kapatmak için mevcut boş slotlar
+let adminGuncelKapaliIdler = []; // Tüm günü açmak için mevcut kapalı kayıtlar
+
 async function adminBlokMatrisiCiz() {
+    adminSeciliKapat = [];
+    adminSeciliAc = [];
+    adminGuncelBosSlotlar = [];
+    adminGuncelKapaliIdler = [];
+
     const secilenLabId = document.getElementById('adminBlokLabSecim').value;
     const secilenTarih = document.getElementById('adminBlokTarih').value;
     const matrisAlani = document.getElementById('adminBlokMatrisAlani');
@@ -1464,18 +1475,30 @@ async function adminBlokMatrisiCiz() {
     matrisAlani.innerHTML = "<p style='text-align: center; color: #c2410c;'>Matris Yükleniyor...</p>";
 
     try {
-        const cihazlar = await databases.listDocuments('6a9c4942003cfdd06f0f', '6a9c4a8f001bfb0f7a8a', [Query.equal('labID', secilenLabId)]);
+        const cihazlar = await databases.listDocuments('6a9c4942003cfdd06f0f', '6a9c4a8f001bfb0f7a8a', [Query.equal('labID', secilenLabId), Query.limit(100)]);
         if (cihazlar.documents.length === 0) {
             matrisAlani.innerHTML = "<p>Bu laboratuvarda cihaz bulunmuyor.</p>";
             return;
         }
 
-        const randevular = await databases.listDocuments('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', [Query.equal('tarih', secilenTarih), Query.equal('aktif', true)]);
+        // Sınırsız kayıt çekimi
+        const randevuListesi = await tumRandevulariCek([
+            Query.equal('tarih', secilenTarih),
+            Query.equal('aktif', true)
+        ]);
 
-        let tabloHTML = `<table border="1" style="width: 100%; border-collapse: collapse; text-align: center; vertical-align: middle; background: white; font-size: 13px;">`;
-        tabloHTML += `<tr style="background-color: #ea580c; color: white;">
-            <th style="padding: 12px;">Saat / Cihaz</th>`;
-        
+        let tabloHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <span style="font-size: 13px; color: #7c2d12;">Kapatmak veya açmak istediğiniz kutucuklara tıklayıp topluca uygulayabilirsiniz.</span>
+            <div style="display: flex; gap: 8px;">
+                <button id="btnTumGunuKapat" class="btn btn-danger" onclick="adminTumGunuKapat()">🔒 Tüm Günü Kapat</button>
+                <button id="btnTumGunuAc" class="btn btn-success" onclick="adminTumGunuAc()">🔓 Tüm Günü Aç</button>
+            </div>
+        </div>`;
+
+        tabloHTML += `<table border="1" style="width: 100%; border-collapse: collapse; text-align: center; vertical-align: middle; background: white; font-size: 13px;">`;
+        tabloHTML += `<tr style="background-color: #ea580c; color: white;"><th style="padding: 12px;">Saat / Cihaz</th>`;
+
         cihazlar.documents.forEach(cihaz => {
             tabloHTML += `<th style="padding: 12px;">${cihaz.cihazIsmi} <br><small style="color:#ffedd5;">(${cihaz.kullanimTipi})</small></th>`;
         });
@@ -1485,7 +1508,7 @@ async function adminBlokMatrisiCiz() {
 
         saatler.forEach(saat => {
             tabloHTML += `<tr><td style="font-weight: bold; background-color: #ffedd5; padding: 12px; color: #9a3412;">${saat}</td>`;
-            
+
             cihazlar.documents.forEach(cihaz => {
                 if (cihaz.durum !== 'çalışıyor') {
                     tabloHTML += `<td style="background-color: #fca5a5; padding: 12px; font-weight:bold; color:#7f1d1d;">ARIZALI</td>`;
@@ -1502,84 +1525,189 @@ async function adminBlokMatrisiCiz() {
                     }
                 }
 
-                // Bu saatte Admin kaydı var mı?
-                const yoneticiKapattiKaydi = randevular.documents.find(r => r.cihazId === cihaz.$id && r.saatAraligi === blokSaati && r.kullaniciId === 'ADMIN_KAPALI');
-                
-                // Bu saatte Öğrenci kaydı var mı?
-                const ogrenciDoluluk = randevular.documents.filter(r => r.cihazId === cihaz.$id && r.saatAraligi === blokSaati && r.kullaniciId !== 'ADMIN_KAPALI').length;
+                const yoneticiKapattiKaydi = randevuListesi.find(r => r.cihazId === cihaz.$id && r.saatAraligi === blokSaati && r.kullaniciId === 'ADMIN_KAPALI');
+                const ogrenciDoluluk = randevuListesi.filter(r => r.cihazId === cihaz.$id && r.saatAraligi === blokSaati && r.kullaniciId !== 'ADMIN_KAPALI').length;
 
                 if (yoneticiKapattiKaydi) {
+                    adminGuncelKapaliIdler.push(yoneticiKapattiKaydi.$id);
                     tabloHTML += `<td style="padding: 10px; background-color: #475569;">
-                        <button class="btn btn-success" style="width:100%; padding: 8px;" onclick="adminBlokAc('${yoneticiKapattiKaydi.$id}')">Kilidi Aç 🔓</button>
+                        <button class="btn btn-success" style="width:100%; padding: 8px;" onclick="adminAcSecimTetikle(this, '${yoneticiKapattiKaydi.$id}')">Kapalı (Açmak için seç)</button>
                     </td>`;
                 } else if (ogrenciDoluluk > 0) {
                     tabloHTML += `<td style="padding: 10px;">
                         <button class="btn" style="background-color: #cbd5e1; color:#475569; width:100%; padding: 8px; cursor:not-allowed;" disabled>Öğrenci Var (${ogrenciDoluluk})</button>
                     </td>`;
                 } else {
+                    adminGuncelBosSlotlar.push({ cihazId: cihaz.$id, saat: blokSaati });
                     tabloHTML += `<td style="padding: 10px;">
-                        <button class="btn btn-danger" style="width:100%; padding: 8px;" onclick="adminBlokKapat('${cihaz.$id}', '${blokSaati}')">Kapat 🔒</button>
+                        <button class="btn btn-danger" style="width:100%; padding: 8px;" onclick="adminKapatSecimTetikle(this, '${cihaz.$id}', '${blokSaati}')">Kapat 🔒</button>
                     </td>`;
                 }
             });
             tabloHTML += `</tr>`;
         });
-        tabloHTML += `</table>`;
-        matrisAlani.innerHTML = tabloHTML;
 
+        tabloHTML += `</table>`;
+        tabloHTML += `
+        <div style="margin-top: 15px; text-align: right; background: #ffedd5; padding: 12px 15px; border-radius: 8px;">
+            <span id="adminBlokOzet" style="margin-right: 15px; font-weight: 600; color: #9a3412;">Henüz seçim yapılmadı.</span>
+            <button id="btnAdminTopluUygula" class="btn hidden" style="background-color: #ea580c; padding: 10px 20px;" onclick="adminSecimleriUygula()">Seçimleri Uygula (0)</button>
+        </div>`;
+
+        matrisAlani.innerHTML = tabloHTML;
     } catch (error) {
+        console.error(error);
         matrisAlani.innerHTML = "<p>Matris yüklenirken hata oluştu.</p>";
     }
 }
 
-// 2. Matris Üzerinden Butonla Kapatma İşlemi
-async function adminBlokKapat(cihazId, saat) {
-    const tarih = document.getElementById('adminBlokTarih').value;
-    if(!confirm(`Seçili cihazın ${saat} dilimini tamamen kapatmak istediğinize emin misiniz?`)) return;
-
-    try {
-        await databases.createDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', ID.unique(), {
-            cihazId: cihazId,
-            kullaniciId: 'ADMIN_KAPALI',
-            danismanId: 'sistem',
-            tarih: tarih,
-            saatAraligi: saat,
-            danismanOnayi: 'onaylandi',
-            gerceklesmeDurumu: 'kapali',
-            aktif: true
-        });
-        adminBlokMatrisiCiz(); // Matrisi tazele
-    } catch(e) { alert("Hata: " + e.message); }
-}
-
-// 3. Matris Üzerinden Butonla Açma İşlemi
-async function adminBlokAc(randevuId) {
-    if(!confirm("Kapatılmış bu bloğun kilidini açmak istediğinize emin misiniz?")) return;
-    try {
-        await databases.updateDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', randevuId, { aktif: false });
-        adminBlokMatrisiCiz(); // Matrisi tazele
-    } catch(e) { alert("Hata: " + e.message); }
-}
-
-let adminPaneliAcik = false;
-
-function adminPaneliniGecisYap() {
-    adminPaneliAcik = !adminPaneliAcik;
-    const toggleBtn = document.getElementById('btnAdminToggle');
-    const adminButonlari = document.querySelectorAll('.admin-menu-btn');
-
-    if (adminPaneliAcik) {
-        // Admin menülerini göster ve butonu kırmızı "Çıkış" butonuna çevir
-        adminButonlari.forEach(btn => btn.classList.remove('hidden'));
-        toggleBtn.innerHTML = "❌ Admin Panelinden Çık";
-        toggleBtn.style.backgroundColor = "#ef4444"; 
+// Kapatılacak slotu seç/kaldır (Onay uyarısı yok)
+function adminKapatSecimTetikle(btn, cihazId, saat) {
+    const idx = adminSeciliKapat.findIndex(x => x.cihazId === cihazId && x.saat === saat);
+    if (idx > -1) {
+        adminSeciliKapat.splice(idx, 1);
+        btn.style.backgroundColor = "";
+        btn.innerText = "Kapat 🔒";
     } else {
-        // Admin menülerini gizle ve butonu mor "Geçiş" butonuna çevir
-        adminButonlari.forEach(btn => btn.classList.add('hidden'));
-        toggleBtn.innerHTML = "⚙️ Admin Paneline Geç";
-        toggleBtn.style.backgroundColor = "#8b5cf6"; 
-
-        // Yönetici paneli kapatınca onu standart ekrana geri at
-        sekmeAc('randevuAlma'); 
+        adminSeciliKapat.push({ cihazId, saat });
+        btn.style.backgroundColor = "#7f1d1d";
+        btn.innerText = "Kapatılacak ✓";
     }
+    adminSecimOzetiniGuncelle();
+}
+
+// Açılacak slotu seç/kaldır (Onay uyarısı yok)
+function adminAcSecimTetikle(btn, randevuId) {
+    const idx = adminSeciliAc.indexOf(randevuId);
+    if (idx > -1) {
+        adminSeciliAc.splice(idx, 1);
+        btn.style.backgroundColor = "";
+        btn.innerText = "Kapalı (Açmak için seç)";
+    } else {
+        adminSeciliAc.push(randevuId);
+        btn.style.backgroundColor = "#0284c7";
+        btn.innerText = "Açılacak 🔓";
+    }
+    adminSecimOzetiniGuncelle();
+}
+
+function adminSecimOzetiniGuncelle() {
+    const toplam = adminSeciliKapat.length + adminSeciliAc.length;
+    const btn = document.getElementById('btnAdminTopluUygula');
+    const ozet = document.getElementById('adminBlokOzet');
+
+    if (toplam > 0) {
+        btn.classList.remove('hidden');
+        btn.innerText = `Seçimleri Uygula (${toplam})`;
+        ozet.innerText = `${adminSeciliKapat.length} kapatma, ${adminSeciliAc.length} açma seçildi.`;
+    } else {
+        btn.classList.add('hidden');
+        ozet.innerText = "Henüz seçim yapılmadı.";
+    }
+}
+
+// Seçili tüm kapatma ve açmaları tek seferde uygula
+async function adminSecimleriUygula() {
+    const tarih = document.getElementById('adminBlokTarih').value;
+    const btn = document.getElementById('btnAdminTopluUygula');
+    btn.disabled = true;
+    btn.innerText = "Uygulanıyor...";
+
+    try {
+        await Promise.all([
+            ...adminSeciliKapat.map(slot =>
+                databases.createDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', ID.unique(), {
+                    cihazId: slot.cihazId,
+                    kullaniciId: 'ADMIN_KAPALI',
+                    danismanId: 'sistem',
+                    tarih: tarih,
+                    saatAraligi: slot.saat,
+                    danismanOnayi: 'onaylandi',
+                    gerceklesmeDurumu: 'kapali',
+                    aktif: true
+                })
+            ),
+            ...adminSeciliAc.map(id =>
+                databases.updateDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', id, { aktif: false })
+            )
+        ]);
+        adminBlokMatrisiCiz();
+    } catch (e) {
+        alert("İşlem sırasında hata: " + e.message);
+        btn.disabled = false;
+    }
+}
+
+// Tek tıkla seçili laboratuvarın o günkü tüm boş saatlerini kapat
+async function adminTumGunuKapat() {
+    if (adminGuncelBosSlotlar.length === 0) {
+        alert("Kapatılacak boş saat bulunmuyor.");
+        return;
+    }
+    const tarih = document.getElementById('adminBlokTarih').value;
+    const btn = document.getElementById('btnTumGunuKapat');
+    btn.disabled = true;
+    btn.innerText = "Kapatılıyor...";
+
+    try {
+        await Promise.all(adminGuncelBosSlotlar.map(slot =>
+            databases.createDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', ID.unique(), {
+                cihazId: slot.cihazId,
+                kullaniciId: 'ADMIN_KAPALI',
+                danismanId: 'sistem',
+                tarih: tarih,
+                saatAraligi: slot.saat,
+                danismanOnayi: 'onaylandi',
+                gerceklesmeDurumu: 'kapali',
+                aktif: true
+            })
+        ));
+        adminBlokMatrisiCiz();
+    } catch (e) {
+        alert("Tüm günü kapatırken hata: " + e.message);
+        btn.disabled = false;
+    }
+}
+
+// Tek tıkla seçili laboratuvarın o günkü tüm kapalı saatlerini aç
+async function adminTumGunuAc() {
+    if (adminGuncelKapaliIdler.length === 0) {
+        alert("Açılacak kapalı saat bulunmuyor.");
+        return;
+    }
+    const btn = document.getElementById('btnTumGunuAc');
+    btn.disabled = true;
+    btn.innerText = "Açılıyor...";
+
+    try {
+        await Promise.all(adminGuncelKapaliIdler.map(id =>
+            databases.updateDocument('6a9c4942003cfdd06f0f', '6a9c4aba0033224cea70', id, { aktif: false })
+        ));
+        adminBlokMatrisiCiz();
+    } catch (e) {
+        alert("Tüm günü açarken hata: " + e.message);
+        btn.disabled = false;
+    }
+}
+
+// Appwrite'ın varsayılan 25 kayıt sınırını aşmak için tüm kayıtları sayfalayarak çeker
+async function tumRandevulariCek(ekSorgular = []) {
+    let tumKayitlar = [];
+    let sonId = null;
+
+    while (true) {
+        const sorgular = [...ekSorgular, Query.limit(100)];
+        if (sonId) sorgular.push(Query.cursorAfter(sonId));
+
+        const sonuc = await databases.listDocuments(
+            '6a9c4942003cfdd06f0f',
+            '6a9c4aba0033224cea70',
+            sorgular
+        );
+
+        tumKayitlar = tumKayitlar.concat(sonuc.documents);
+        if (sonuc.documents.length < 100) break;
+        sonId = sonuc.documents[sonuc.documents.length - 1].$id;
+    }
+    return tumKayitlar;
 }
