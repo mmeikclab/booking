@@ -294,6 +294,9 @@
             <button id="btnTumOgrenciler" class="menu-btn hidden" onclick="sekmeAc('tumOgrenciler'); tumOgrencileriGetir()">🎓 Tüm Öğrenciler (Admin)</button>
             <button id="btnLabYonetimi" class="menu-btn hidden" onclick="sekmeAc('labYonetimi'); labYonetimEkraniniGetir()">⚙️ Lab & Cihaz Yönetimi</button>
             <button id="btnCezaYonetimi" class="menu-btn hidden" onclick="sekmeAc('cezaYonetimi'); cezaVerileriniGetir()">🚨 Ceza Yönetimi</button>
+            <button id="btnTumOgrenciler" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('tumOgrenciler'); tumOgrencileriGetir()">🎓 Tüm Öğrenciler (Admin)</button>
+            <button id="btnLabYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('labYonetimi'); labYonetimEkraniniGetir()">⚙️ Lab & Cihaz Yönetimi</button>
+            <button id="btnCezaYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('cezaYonetimi'); cezaVerileriniGetir()">🚨 Ceza Yönetimi</button>
         </div>
         <div class="logout-container">
             <button class="logout-btn" onclick="cikisYap()">Çıkış Yap</button>
@@ -303,13 +306,9 @@
     <!-- Sağ Ana İçerik -->
     <div class="main-content">
         <div class="top-bar">
-            <h1 id="karsilamaMesaji">Yükleniyor...</h1>
-            <!-- YENİ: Admin paneli geçiş butonu -->
-            <button id="btnAdminToggle" class="btn hidden" style="background-color: #8b5cf6; color: white; padding: 10px 20px; font-weight: bold;" onclick="adminPaneliniGecisYap()">⚙️ Admin Paneline Geç</button>
-            <button id="btnTumOgrenciler" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('tumOgrenciler'); tumOgrencileriGetir()">🎓 Tüm Öğrenciler (Admin)</button>
-            <button id="btnLabYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('labYonetimi'); labYonetimEkraniniGetir()">⚙️ Lab & Cihaz Yönetimi</button>
-            <button id="btnCezaYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('cezaYonetimi'); cezaVerileriniGetir()">🚨 Ceza Yönetimi</button>
-        </div>
+        <h1 id="karsilamaMesaji">Yükleniyor...</h1>
+        <button id="btnAdminToggle" class="btn hidden" style="background-color: #8b5cf6; color: white; padding: 10px 20px; font-weight: bold;" onclick="adminPaneliniGecisYap()">⚙️ Admin Paneline Geç</button>
+    </div>
 
         <!-- Onay Bekliyor Uyarısı -->
         <!-- Onay Bekliyor Uyarısı -->
