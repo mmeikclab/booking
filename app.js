@@ -71,7 +71,7 @@ async function kayitOl() {
             );
 
             // 1. E-posta doğrulama bağlantısını gönder
-            const dogrulamaUrl = window.location.origin + '/eposta-dogrula.html';
+            const dogrulamaUrl = new URL('eposta-dogrula.html', window.location.href).href;
             await account.createVerification(dogrulamaUrl);
 
             // 2. Doğrulama yapmadan panele girmemesi için oturumu kapat
@@ -128,7 +128,7 @@ async function kayitOl() {
             );
 
             // 1. E-posta doğrulama bağlantısını gönder
-            const dogrulamaUrl = window.location.origin + '/eposta-dogrula.html';
+            const dogrulamaUrl = new URL('eposta-dogrula.html', window.location.href).href;
             await account.createVerification(dogrulamaUrl);
 
             // 2. Doğrulama yapmadan panele girmemesi için oturumu kapat
@@ -192,7 +192,7 @@ async function girisYap() {
             );
 
             if (tekrarGonder) {
-                await account.createVerification(window.location.origin + '/eposta-dogrula.html');
+                await account.createVerification(new URL('eposta-dogrula.html', window.location.href).href);
                 alert("Yeni doğrulama bağlantısı e-posta adresinize gönderildi.");
             }
 
@@ -276,7 +276,7 @@ async function sifreSifirlamaGonder() {
     }
 
     // Appwrite'ın mail içindeki butona tıklandığında yönlendireceği sayfa
-    const yonlendirmeUrl = window.location.origin + '/sifre-yenile.html';
+    const yonlendirmeUrl = new URL('sifre-yenile.html', window.location.href).href;
     let basarili = false;
     const btn = document.querySelector("#sifremiUnuttumFormu .btn-submit");
     btn.innerText = "Gönderiliyor...";
