@@ -1690,6 +1690,30 @@ async function adminTumGunuAc() {
     }
 }
 
+let adminPaneliAcik = false;
+
+function adminPaneliniGecisYap() {
+    adminPaneliAcik = !adminPaneliAcik;
+    const toggleBtn = document.getElementById('btnAdminToggle');
+    const adminButonlari = document.querySelectorAll('.admin-menu-btn');
+
+    if (adminPaneliAcik) {
+        adminButonlari.forEach(btn => btn.classList.remove('hidden'));
+        toggleBtn.innerHTML = "❌ Admin Panelinden Çık";
+        toggleBtn.style.backgroundColor = "#ef4444";
+
+        // Admin paneline geçince doğrudan ilk admin sekmesini aç
+        sekmeAc('tumOgrenciler');
+        tumOgrencileriGetir();
+    } else {
+        adminButonlari.forEach(btn => btn.classList.add('hidden'));
+        toggleBtn.innerHTML = "⚙️ Admin Paneline Geç";
+        toggleBtn.style.backgroundColor = "#8b5cf6";
+
+        sekmeAc('randevuAlma');
+    }
+}
+
 // Appwrite'ın varsayılan 25 kayıt sınırını aşmak için tüm kayıtları sayfalayarak çeker
 async function tumRandevulariCek(ekSorgular = []) {
     let tumKayitlar = [];
