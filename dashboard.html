@@ -297,6 +297,7 @@
             <button id="btnTumOgrenciler" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('tumOgrenciler'); tumOgrencileriGetir()">🎓 Tüm Öğrenciler (Admin)</button>
             <button id="btnLabYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('labYonetimi'); labYonetimEkraniniGetir()">⚙️ Lab & Cihaz Yönetimi</button>
             <button id="btnCezaYonetimi" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('cezaYonetimi'); cezaVerileriniGetir()">🚨 Ceza Yönetimi</button>
+            <button id="btnTumRandevular" class="menu-btn hidden admin-menu-btn" onclick="sekmeAc('tumRandevular'); adminTumRandevularEkraniniAc()">📊 Tüm Randevular (Admin)</button>
         </div>
         <div class="logout-container">
             <button class="logout-btn" onclick="cikisYap()">Çıkış Yap</button>
@@ -452,6 +453,45 @@
             <p>Randevusuna gelmeyen öğrencileri işaretleyerek 3 aşamalı ceza sistemini uygulayabilirsiniz.</p>
             <div id="cezaListesiAlani">
                 <p>Veriler yükleniyor...</p>
+            </div>
+        </div>
+
+        <!-- 8. Tüm Öğrenci Randevuları (Sadece Admin) Sekmesi -->
+        <div id="tumRandevular" class="tab-content">
+            <h3>Tüm Öğrenci Randevuları</h3>
+            <p>Sistemdeki tüm aktif öğrenci randevularını liste halinde veya laboratuvarlara göre ayrılmış matris görünümünde inceleyebilirsiniz.</p>
+
+            <!-- Görünüm Değiştirme Butonları -->
+            <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                <button id="btnAdminListeGorunum" class="btn" style="background-color: #1e3a8a;" onclick="adminRandevuGorunumDegistir('liste')">📋 Liste Görünümü</button>
+                <button id="btnAdminMatrisGorunum" class="btn" style="background-color: #64748b;" onclick="adminRandevuGorunumDegistir('matris')">🗓️ Laboratuvar Matrisi</button>
+            </div>
+
+            <!-- Filtre Satırı -->
+            <div class="filter-row" style="flex-wrap: wrap;">
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 5px;">Laboratuvar:</label>
+                    <select id="adminRandevuLabFiltre" onchange="adminRandevuGorunumunuYenile()">
+                        <option value="TUMU">Tüm Laboratuvarlar</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 5px;">Tarih:</label>
+                    <input type="date" id="adminRandevuTarihFiltre" onchange="adminRandevuGorunumunuYenile()">
+                </div>
+                <div style="align-self: flex-end;">
+                    <button id="btnAdminTarihTemizle" class="btn" style="background-color: #64748b;" onclick="adminTarihFiltresiniTemizle()">Tarihi Temizle (Tümü)</button>
+                </div>
+            </div>
+
+            <!-- Liste Görünümü Alanı -->
+            <div id="adminRandevuListeAlani" style="overflow-x: auto;">
+                <p>Yükleniyor...</p>
+            </div>
+
+            <!-- Matris Görünümü Alanı -->
+            <div id="adminRandevuMatrisAlani" class="hidden" style="overflow-x: auto;">
+                <p>Matris hazırlanıyor...</p>
             </div>
         </div>
 
