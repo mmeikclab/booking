@@ -376,9 +376,39 @@
         <!-- 4. Öğrenci Randevuları Sekmesi -->
         <div id="ogrenciRandevulari" class="tab-content">
             <h3>Öğrenci Randevu Onayları</h3>
-            <p>Danışmanı olduğunuz öğrencilerin laboratuvar randevularını onaylayabilir veya reddedebilirsiniz.</p>
-            <div id="ogrenciRandevulariListesi">
+            <p>Danışmanı olduğunuz öğrencilerin laboratuvar randevularını liste veya laboratuvar matrisi üzerinden görüntüleyip onaylayabilirsiniz.</p>
+
+            <!-- Görünüm Değiştirme Butonları -->
+            <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                <button id="btnDanismanListeGorunum" class="btn" style="background-color: #1e3a8a;" onclick="danismanRandevuGorunumDegistir('liste')">📋 Liste Görünümü</button>
+                <button id="btnDanismanMatrisGorunum" class="btn" style="background-color: #64748b;" onclick="danismanRandevuGorunumDegistir('matris')">🗓️ Laboratuvar Matrisi</button>
+            </div>
+
+            <!-- Filtre Satırı -->
+            <div class="filter-row" style="flex-wrap: wrap;">
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 5px;">Laboratuvar:</label>
+                    <select id="danismanRandevuLabFiltre" onchange="danismanRandevuGorunumunuYenile()">
+                        <option value="TUMU">Tüm Laboratuvarlar</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 5px;">Tarih:</label>
+                    <input type="date" id="danismanRandevuTarihFiltre" onchange="danismanRandevuGorunumunuYenile()">
+                </div>
+                <div style="align-self: flex-end;">
+                    <button id="btnDanismanTarihTemizle" class="btn" style="background-color: #64748b;" onclick="danismanTarihFiltresiniTemizle()">Tarihi Temizle (Tümü)</button>
+                </div>
+            </div>
+
+            <!-- Liste Görünümü -->
+            <div id="ogrenciRandevulariListesi" style="overflow-x: auto;">
                 <p>Randevular yükleniyor...</p>
+            </div>
+
+            <!-- Matris Görünümü -->
+            <div id="ogrenciRandevulariMatrisAlani" class="hidden" style="overflow-x: auto;">
+                <p>Matris hazırlanıyor...</p>
             </div>
         </div>
 
