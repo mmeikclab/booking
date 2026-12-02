@@ -1735,3 +1735,327 @@ async function tumRandevulariCek(ekSorgular = []) {
     }
     return tumKayitlar;
 }
+
+// --- ADMIN: TÜM ÖĞRENCİ RANDEVULARI (LİSTE & LABORATUVAR MATRİSİ) ---
+
+let adminAktifGorunum = 'liste'; // 'liste' veya 'matris'
+let adminCache = {
+    lablar: [],
+    cihazlar: [],
+    profillerMap: {},
+    cihazlarMap: {},
+    lablarMap: {}
+};
+
+// Herhangi bir koleksiyondan 25 sınırına takılmadan tüm kayıtları çeker
+async function koleksiyonunTumunuCek(koleksiyonId, ekSorgular = []) {
+    let tumKayitlar = [];
+    let sonId = null;
+
+    while (true) {
+        const sorgular = [...ekSorgular, Query.limit(100)];
+        if (sonId) sorgular.push(Query.cursorAfter(sonId));
+
+        const sonuc = await databases.listDocuments('6a9c4942003cfdd06f0f', koleksiyonId, sorgular);
+        tumKayitlar = tumKayitlar.concat(sonuc.documents);
+
+        if (sonuc.documents.length < 100) break;
+        sonId = sonuc.documents[sonuc.documents.length - 1].$id;
+    }
+    return tumKayitlar;
+}
+
+async function adminTumRandevularEkraniniAc() {
+    // Sadece yönetici rolü erişebilir
+    if (!aktifKullanici || aktifKullanici.rol !== 'yonetici') {
+        alert("Bu alana sadece yöneticiler erişebilir.");
+        sekmeAc('randevuAlma');
+        return;
+    }
+
+    try {
+        // Lab, cihaz ve profil verilerini tek seferde çekip haritala
+        const [lablar, cihazlar, profiller] = await Promise.all([
+            koleksiyonunTumunuCek('6a9c4a670034731ee85e'),
+            koleksiyonunTumunuCek('6a9c4a8f001bfb0f7a8a'),
+            koleksiyonunTumunuCek('6a9c49700018c0fef5c8')
+        ]);
+
+        adminCache.lablar = lablar;
+        adminCache.cihazlar = cihazlar;
+        adminCache.lablarMap = Object.fromEntries(lablar.map(l => [l.$id, l]));
+        adminCache.cihazlarMap = Object.fromEntries(cihazlar.map(c => [c.$id, c]));
+        adminCache.profillerMap = Object.fromEntries(profiller.map(p => [p.$id, p]));
+
+        // Laboratuvar filtresini doldur
+        const labSelect = document.getElementById('adminRandevuLabFiltre');
+        const eskiSecim = labSelect.value || 'TUMU';
+        labSelect.innerHTML = '<option value="TUMU">Tüm Laboratuvarlar</option>';
+        lablar.forEach(lab => {
+            const opt = document.createElement('option');
+            opt.value = lab.$id;
+            opt.text = lab.labIsmi;
+            labSelect.add(opt);
+        });
+        labSelect.value = eskiSecim;
+
+        adminRandevuGorunumunuYenile();
+    } catch (error) {
+        console.error("Admin randevu verileri yüklenemedi:", error);
+        document.getElementById('adminRandevuListeAlani').innerHTML = "<p style='color:red;'>Veriler yüklenirken hata oluştu.</p>";
+    }
+}
+
+function adminRandevuGorunumDegistir(gorunum) {
+    adminAktifGorunum = gorunum;
+
+    const btnListe = document.getElementById('btnAdminListeGorunum');
+    const btnMatris = document.getElementById('btnAdminMatrisGorunum');
+    const listeAlani = document.getElementById('adminRandevuListeAlani');
+    const matrisAlani = document.getElementById('adminRandevuMatrisAlani');
+    const btnTemizle = document.getElementById('btnAdminTarihTemizle');
+    const tarihInput = document.getElementById('adminRandevuTarihFiltre');
+
+    if (gorunum === 'liste') {
+        btnListe.style.backgroundColor = '#1e3a8a';
+        btnMatris.style.backgroundColor = '#64748b';
+        listeAlani.classList.remove('hidden');
+        matrisAlani.classList.add('hidden');
+        btnTemizle.classList.remove('hidden');
+    } else {
+        btnListe.style.backgroundColor = '#64748b';
+        btnMatris.style.backgroundColor = '#1e3a8a';
+        listeAlani.classList.add('hidden');
+        matrisAlani.classList.remove('hidden');
+        btnTemizle.classList.add('hidden');
+
+        // Matris görünümü için tarih boşsa bugünü seç
+        if (!tarihInput.value) {
+            tarihInput.value = new Date().toISOString().split('T')[0];
+        }
+    }
+
+    adminRandevuGorunumunuYenile();
+}
+
+function adminTarihFiltresiniTemizle() {
+    document.getElementById('adminRandevuTarihFiltre').value = '';
+    adminRandevuGorunumunuYenile();
+}
+
+async function adminRandevuGorunumunuYenile() {
+    if (!aktifKullanici || aktifKullanici.rol !== 'yonetici') return;
+
+    if (adminAktifGorunum === 'liste') {
+        await adminRandevuListesiniCiz();
+    } else {
+        await adminRandevuMatrisiniCiz();
+    }
+}
+
+// 1. LİSTE GÖRÜNÜMÜ
+async function adminRandevuListesiniCiz() {
+    const alan = document.getElementById('adminRandevuListeAlani');
+    alan.innerHTML = "<p>Randevular yükleniyor...</p>";
+
+    const secilenLab = document.getElementById('adminRandevuLabFiltre').value;
+    const secilenTarih = document.getElementById('adminRandevuTarihFiltre').value;
+
+    const sorgular = [Query.equal('aktif', true)];
+    if (secilenTarih) sorgular.push(Query.equal('tarih', secilenTarih));
+
+    try {
+        const tumRandevular = await koleksiyonunTumunuCek('6a9c4aba0033224cea70', sorgular);
+
+        // Sadece öğrencilere ait randevuları filtrele (ADMIN_KAPALI ve akademik kayıtları hariç tut)
+        const ogrenciRandevulari = tumRandevular.filter(r => {
+            if (r.kullaniciId === 'ADMIN_KAPALI') return false;
+            const profil = adminCache.profillerMap[r.kullaniciId];
+            if (!profil || profil.rol !== 'ogrenci') return false;
+
+            if (secilenLab !== 'TUMU') {
+                const cihaz = adminCache.cihazlarMap[r.cihazId];
+                if (!cihaz || cihaz.labID !== secilenLab) return false;
+            }
+            return true;
+        });
+
+        // Tarih ve saate göre sırala (en yeni tarih üstte)
+        ogrenciRandevulari.sort((a, b) => {
+            if (a.tarih !== b.tarih) return b.tarih.localeCompare(a.tarih);
+            return a.saatAraligi.localeCompare(b.saatAraligi);
+        });
+
+        if (ogrenciRandevulari.length === 0) {
+            alan.innerHTML = "<p style='text-align:center; color:#64748b; padding: 20px;'>Seçili filtrelere uygun aktif öğrenci randevusu bulunmuyor.</p>";
+            return;
+        }
+
+        let html = `
+        <p style="font-size: 13px; color: #475569; margin-bottom: 10px;">Toplam <b>${ogrenciRandevulari.length}</b> aktif öğrenci randevusu listeleniyor.</p>
+        <table>
+            <tr>
+                <th>Tarih</th>
+                <th>Saat</th>
+                <th>Laboratuvar</th>
+                <th>Cihaz</th>
+                <th>Okul No</th>
+                <th>Öğrenci</th>
+                <th>Telefon</th>
+                <th>Danışman</th>
+                <th>Durum</th>
+            </tr>`;
+
+        ogrenciRandevulari.forEach(r => {
+            const ogr = adminCache.profillerMap[r.kullaniciId] || {};
+            const danisman = adminCache.profillerMap[r.danismanId] || {};
+            const cihaz = adminCache.cihazlarMap[r.cihazId] || {};
+            const lab = adminCache.lablarMap[cihaz.labID] || {};
+
+            const onayStil = r.danismanOnayi === 'onaylandi'
+                ? 'color: #16a34a; font-weight: bold;'
+                : (r.danismanOnayi === 'reddedildi' ? 'color: #dc2626; font-weight: bold;' : 'color: #d97706; font-weight: bold;');
+            const onayMetin = r.danismanOnayi === 'onaylandi'
+                ? 'Onaylandı'
+                : (r.danismanOnayi === 'reddedildi' ? 'Reddedildi' : 'Bekliyor');
+
+            html += `<tr>
+                <td><b>${r.tarih}</b></td>
+                <td>${r.saatAraligi}</td>
+                <td>${lab.labIsmi || 'Bilinmiyor'}</td>
+                <td style="color: #2563eb; font-weight: 500;">${cihaz.cihazIsmi || 'Bilinmiyor'}</td>
+                <td>${ogr.ogrenciNo || '-'}</td>
+                <td><b>${ogr.isimSoyisim || 'Bilinmiyor'}</b></td>
+                <td>${ogr.telefon || '-'}</td>
+                <td>${danisman.isimSoyisim || '-'}</td>
+                <td style="${onayStil}">${onayMetin}</td>
+            </tr>`;
+        });
+
+        html += `</table>`;
+        alan.innerHTML = html;
+    } catch (error) {
+        console.error(error);
+        alan.innerHTML = "<p style='color:red;'>Liste yüklenirken hata oluştu.</p>";
+    }
+}
+
+// 2. LABORATUVARLARA GÖRE AYRILMIŞ MATRİS GÖRÜNÜMÜ
+async function adminRandevuMatrisiniCiz() {
+    const alan = document.getElementById('adminRandevuMatrisAlani');
+    const secilenLab = document.getElementById('adminRandevuLabFiltre').value;
+    const secilenTarih = document.getElementById('adminRandevuTarihFiltre').value;
+
+    if (!secilenTarih) {
+        alan.innerHTML = "<p style='color:#64748b; padding: 15px;'>Matris görünümü için lütfen bir tarih seçin.</p>";
+        return;
+    }
+
+    alan.innerHTML = "<p>Laboratuvar matrisleri yükleniyor...</p>";
+
+    try {
+        const gununRandevulari = await koleksiyonunTumunuCek('6a9c4aba0033224cea70', [
+            Query.equal('tarih', secilenTarih),
+            Query.equal('aktif', true)
+        ]);
+
+        const gosterilecekLablar = secilenLab === 'TUMU'
+            ? adminCache.lablar
+            : adminCache.lablar.filter(l => l.$id === secilenLab);
+
+        if (gosterilecekLablar.length === 0) {
+            alan.innerHTML = "<p>Gösterilecek laboratuvar bulunamadı.</p>";
+            return;
+        }
+
+        const saatler = ["10:00-11:00", "11:00-12:00", "12:00-13:00", "13:00-14:00", "14:00-15:00", "15:00-16:00"];
+        let tumMatrisHTML = "";
+
+        gosterilecekLablar.forEach(lab => {
+            const labCihazlari = adminCache.cihazlar.filter(c => c.labID === lab.$id);
+
+            tumMatrisHTML += `
+            <div style="margin-bottom: 30px; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #fff;">
+                <div style="background: #1e293b; color: white; padding: 12px 18px; font-weight: 600; font-size: 15px;">
+                    🧪 ${lab.labIsmi} — <span style="font-weight: normal; color: #cbd5e1;">${secilenTarih}</span>
+                </div>`;
+
+            if (labCihazlari.length === 0) {
+                tumMatrisHTML += `<p style="padding: 15px; color: #64748b; margin: 0;">Bu laboratuvarda kayıtlı cihaz yok.</p></div>`;
+                return;
+            }
+
+            tumMatrisHTML += `<div style="overflow-x: auto;"><table style="margin-top: 0; border: none; text-align: center;">
+                <tr>
+                    <th style="background: #f1f5f9; width: 110px; text-align: center;">Saat</th>`;
+
+            labCihazlari.forEach(c => {
+                const durumNot = c.durum !== 'çalışıyor' ? `<br><span style="color:#dc2626;">(${c.durum})</span>` : '';
+                tumMatrisHTML += `<th style="background: #f1f5f9; text-align: center;">${c.cihazIsmi}${durumNot}<br><small style="font-weight: normal;">Kap: ${c.kapasite}</small></th>`;
+            });
+            tumMatrisHTML += `</tr>`;
+
+            saatler.forEach(saat => {
+                tumMatrisHTML += `<tr><td style="font-weight: 600; background: #f8fafc; text-align: center;">${saat}</td>`;
+
+                labCihazlari.forEach(cihaz => {
+                    if (cihaz.durum !== 'çalışıyor') {
+                        tumMatrisHTML += `<td style="background: #fee2e2; color: #991b1b; font-weight: 600; text-align: center;">ARIZALI</td>`;
+                        return;
+                    }
+
+                    let blokSaati = saat;
+                    if (cihaz.kullanimTipi === 'uzun') {
+                        if (saat === '10:00-11:00') blokSaati = '10:00-13:00';
+                        else if (saat === '13:00-14:00') blokSaati = '13:00-16:00';
+                        else {
+                            tumMatrisHTML += `<td style="background: #f8fafc; color: #94a3b8; font-style: italic; text-align: center;">- Blok İçi -</td>`;
+                            return;
+                        }
+                    }
+
+                    const yoneticiKapatti = gununRandevulari.some(r => r.cihazId === cihaz.$id && r.saatAraligi === blokSaati && r.kullaniciId === 'ADMIN_KAPALI');
+                    if (yoneticiKapatti) {
+                        tumMatrisHTML += `<td style="background: #475569; color: white; font-weight: 600; text-align: center;">⛔ KAPALI</td>`;
+                        return;
+                    }
+
+                    // Bu slottaki öğrenci randevuları
+                    const slotRandevulari = gununRandevulari.filter(r => {
+                        if (r.cihazId !== cihaz.$id || r.saatAraligi !== blokSaati || r.kullaniciId === 'ADMIN_KAPALI') return false;
+                        const profil = adminCache.profillerMap[r.kullaniciId];
+                        return profil && profil.rol === 'ogrenci';
+                    });
+
+                    if (slotRandevulari.length === 0) {
+                        tumMatrisHTML += `<td style="color: #cbd5e1; text-align: center;">—</td>`;
+                    } else {
+                        const isimEtiketleri = slotRandevulari.map(r => {
+                            const ogr = adminCache.profillerMap[r.kullaniciId];
+                            const renk = r.danismanOnayi === 'onaylandi'
+                                ? '#dcfce7; color:#166534; border:1px solid #86efac;'
+                                : (r.danismanOnayi === 'reddedildi'
+                                    ? '#fee2e2; color:#991b1b; border:1px solid #fca5a5;'
+                                    : '#fef3c7; color:#92400e; border:1px solid #fcd34d;');
+                            return `<div style="background:${renk} border-radius:4px; padding:3px 6px; margin-bottom:4px; font-size:12px; font-weight:500;">${ogr.isimSoyisim}</div>`;
+                        }).join('');
+
+                        tumMatrisHTML += `<td style="vertical-align: top; text-align: center;">
+                            ${isimEtiketleri}
+                            <div style="font-size: 11px; color: #64748b;">(${slotRandevulari.length}/${cihaz.kapasite})</div>
+                        </td>`;
+                    }
+                });
+
+                tumMatrisHTML += `</tr>`;
+            });
+
+            tumMatrisHTML += `</table></div></div>`;
+        });
+
+        alan.innerHTML = tumMatrisHTML;
+    } catch (error) {
+        console.error(error);
+        alan.innerHTML = "<p style='color:red;'>Matris çizilirken hata oluştu.</p>";
+    }
+}
