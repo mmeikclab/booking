@@ -1,4 +1,4 @@
-const SITE_VERSIYON = "v1.0.5";
+const SITE_VERSIYON = "v1.0.6";
 
 document.addEventListener("DOMContentLoaded", () => {
     const rozet = document.createElement("div");
