@@ -2051,11 +2051,11 @@ async function adminRandevuListesiniCiz() {
     try {
         const tumRandevular = await koleksiyonunTumunuCek('6a9c4aba0033224cea70', sorgular);
 
-        // Sadece öğrencilere ait randevuları filtrele (ADMIN_KAPALI ve akademik kayıtları hariç tut)
-        const ogrenciRandevulari = tumRandevular.filter(r => {
+        // ADMIN_KAPALI hariç tüm aktif kullanıcı randevularını (öğrenci, akademik, yönetici) filtrele
+        const filtrelenmisRandevular = tumRandevular.filter(r => {
             if (r.kullaniciId === 'ADMIN_KAPALI') return false;
             const profil = adminCache.profillerMap[r.kullaniciId];
-            if (!profil || profil.rol !== 'ogrenci') return false;
+            if (!profil) return false;
 
             if (secilenLab !== 'TUMU') {
                 const cihaz = adminCache.cihazlarMap[r.cihazId];
@@ -2065,36 +2065,41 @@ async function adminRandevuListesiniCiz() {
         });
 
         // Tarih ve saate göre sırala (en yeni tarih üstte)
-        ogrenciRandevulari.sort((a, b) => {
+        filtrelenmisRandevular.sort((a, b) => {
             if (a.tarih !== b.tarih) return b.tarih.localeCompare(a.tarih);
             return a.saatAraligi.localeCompare(b.saatAraligi);
         });
 
-        if (ogrenciRandevulari.length === 0) {
-            alan.innerHTML = "<p style='text-align:center; color:#64748b; padding: 20px;'>Seçili filtrelere uygun aktif öğrenci randevusu bulunmuyor.</p>";
+        if (filtrelenmisRandevular.length === 0) {
+            alan.innerHTML = "<p style='text-align:center; color:#64748b; padding: 20px;'>Seçili filtrelere uygun aktif randevu bulunmuyor.</p>";
             return;
         }
 
         let html = `
-        <p style="font-size: 13px; color: #475569; margin-bottom: 10px;">Toplam <b>${ogrenciRandevulari.length}</b> aktif öğrenci randevusu listeleniyor.</p>
+        <p style="font-size: 13px; color: #475569; margin-bottom: 10px;">Toplam <b>${filtrelenmisRandevular.length}</b> aktif randevu listeleniyor.</p>
         <table>
             <tr>
                 <th>Tarih</th>
                 <th>Saat</th>
                 <th>Laboratuvar</th>
                 <th>Cihaz</th>
+                <th>Rol</th>
                 <th>Okul No</th>
-                <th>Öğrenci</th>
+                <th>Kullanıcı</th>
                 <th>Telefon</th>
                 <th>Danışman</th>
                 <th>Durum</th>
             </tr>`;
 
-        ogrenciRandevulari.forEach(r => {
-            const ogr = adminCache.profillerMap[r.kullaniciId] || {};
+        filtrelenmisRandevular.forEach(r => {
+            const kullanici = adminCache.profillerMap[r.kullaniciId] || {};
             const danisman = adminCache.profillerMap[r.danismanId] || {};
             const cihaz = adminCache.cihazlarMap[r.cihazId] || {};
             const lab = adminCache.lablarMap[cihaz.labID] || {};
+
+            const rolEtiket = kullanici.rol === 'ogrenci'
+                ? '<span style="background:#f1f5f9; color:#334155; padding:2px 8px; border-radius:4px; font-size:12px;">Öğrenci</span>'
+                : '<span style="background:#dbeafe; color:#1e40af; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;">Akademik</span>';
 
             const onayStil = r.danismanOnayi === 'onaylandi'
                 ? 'color: #16a34a; font-weight: bold;'
@@ -2108,9 +2113,10 @@ async function adminRandevuListesiniCiz() {
                 <td>${r.saatAraligi}</td>
                 <td>${lab.labIsmi || 'Bilinmiyor'}</td>
                 <td style="color: #2563eb; font-weight: 500;">${cihaz.cihazIsmi || 'Bilinmiyor'}</td>
-                <td>${ogr.ogrenciNo || '-'}</td>
-                <td><b>${ogr.isimSoyisim || 'Bilinmiyor'}</b></td>
-                <td>${ogr.telefon || '-'}</td>
+                <td>${rolEtiket}</td>
+                <td>${kullanici.ogrenciNo || '-'}</td>
+                <td><b>${kullanici.isimSoyisim || 'Bilinmiyor'}</b></td>
+                <td>${kullanici.telefon || '-'}</td>
                 <td>${danisman.isimSoyisim || '-'}</td>
                 <td style="${onayStil}">${onayMetin}</td>
             </tr>`;
@@ -2204,24 +2210,28 @@ async function adminRandevuMatrisiniCiz() {
                         return;
                     }
 
-                    // Bu slottaki öğrenci randevuları
+                    // Bu slottaki tüm kullanıcı randevuları (öğrenci + akademik + yönetici)
                     const slotRandevulari = gununRandevulari.filter(r => {
                         if (r.cihazId !== cihaz.$id || r.saatAraligi !== blokSaati || r.kullaniciId === 'ADMIN_KAPALI') return false;
-                        const profil = adminCache.profillerMap[r.kullaniciId];
-                        return profil && profil.rol === 'ogrenci';
+                        return Boolean(adminCache.profillerMap[r.kullaniciId]);
                     });
 
                     if (slotRandevulari.length === 0) {
                         tumMatrisHTML += `<td style="color: #cbd5e1; text-align: center;">—</td>`;
                     } else {
                         const isimEtiketleri = slotRandevulari.map(r => {
-                            const ogr = adminCache.profillerMap[r.kullaniciId];
-                            const renk = r.danismanOnayi === 'onaylandi'
-                                ? '#dcfce7; color:#166534; border:1px solid #86efac;'
-                                : (r.danismanOnayi === 'reddedildi'
-                                    ? '#fee2e2; color:#991b1b; border:1px solid #fca5a5;'
-                                    : '#fef3c7; color:#92400e; border:1px solid #fcd34d;');
-                            return `<div style="background:${renk} border-radius:4px; padding:3px 6px; margin-bottom:4px; font-size:12px; font-weight:500;">${ogr.isimSoyisim}</div>`;
+                            const kullanici = adminCache.profillerMap[r.kullaniciId];
+                            let renk;
+                            if (kullanici.rol !== 'ogrenci') {
+                                renk = '#dbeafe; color:#1e40af; border:1px solid #93c5fd;';
+                            } else {
+                                renk = r.danismanOnayi === 'onaylandi'
+                                    ? '#dcfce7; color:#166534; border:1px solid #86efac;'
+                                    : (r.danismanOnayi === 'reddedildi'
+                                        ? '#fee2e2; color:#991b1b; border:1px solid #fca5a5;'
+                                        : '#fef3c7; color:#92400e; border:1px solid #fcd34d;');
+                            }
+                            return `<div style="background:${renk} border-radius:4px; padding:3px 6px; margin-bottom:4px; font-size:12px; font-weight:500;">${kullanici.isimSoyisim}</div>`;
                         }).join('');
 
                         tumMatrisHTML += `<td style="vertical-align: top; text-align: center;">
